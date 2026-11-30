@@ -20,7 +20,7 @@ export function handlePreMCPToolUse(event: WindsurfHookEvent): { block: boolean;
     return { block: true, message: `Raidu Firewall: Blocked MCP tool ${toolName}. Its input uses a value Raidu Firewall blocked earlier (${reused.join(', ')}).` };
   }
 
-  const scan = scanText(input, undefined, logger.debug);
+  const scan = scanText(input, undefined, logger.debug, 'tool_input');
   const { entities } = scan;
 
   if (entities.length > 0) {

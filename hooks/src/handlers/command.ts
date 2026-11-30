@@ -84,7 +84,7 @@ export function handlePreRunCommand(event: WindsurfHookEvent): { block: boolean;
   }
 
   // Scan for secrets in command
-  const scan = scanText(command, undefined, logger.debug);
+  const scan = scanText(command, undefined, logger.debug, 'command');
   const { entities } = scan;
   if (entities.length > 0) {
     logger.incStat('piiFound', entities.length);

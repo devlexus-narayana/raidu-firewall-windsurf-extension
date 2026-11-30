@@ -3,7 +3,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { validateViaAPI, type APIClientConfig } from './api';
+import { validateViaAPI, type APIClientConfig, type InputKind } from './api';
 import { PIIScanner } from './scanner';
 import type { EntityMatch, ScanResult, ScanResultWithSource } from './types';
 
@@ -12,20 +12,43 @@ export const MAX_SCAN_SIZE = 100_000;
 const localScanner = new PIIScanner();
 
 /**
+ * Entity types found by guessing from language, not by an exact shape. In a
+ * command or tool input they fire on syntax (`git log --format='%an` was a
+ * PERSON, `90 days ago` a DATE_TIME) and blocked harmless commands.
+ */
+const GUESSED_TYPES = new Set(['PERSON', 'DATE_TIME', 'LOCATION', 'NRP', 'ORGANIZATION']);
+
+/**
  * Scan text for PII. API first (if configured), local fallback.
  * Returns entities, scan time, source, and optional sanitized input from API.
+ * `kind` says what the text is: a command or a tool's input is judged on
+ * secrets and exact PII only, by Tower and by the local fallback alike.
  */
 export function scanText(
   text: string,
   apiConfig?: APIClientConfig,
   logger?: (msg: string) => void,
+  kind: InputKind = 'prompt',
+): ScanResultWithSource {
+  const result = scanTextAll(text, apiConfig, logger, kind);
+  if (kind === 'prompt') return result;
+  const entities = result.entities.filter((e) => !GUESSED_TYPES.has(e.type));
+  if (entities.length === result.entities.length) return result;
+  return { ...result, entities, detector: entities.length > 0 ? result.detector : undefined };
+}
+
+function scanTextAll(
+  text: string,
+  apiConfig: APIClientConfig | undefined,
+  logger: ((msg: string) => void) | undefined,
+  kind: InputKind,
 ): ScanResultWithSource {
   if (!text || text.length > MAX_SCAN_SIZE) {
     return { entities: [], scanTimeMs: 0, source: 'local' };
   }
 
   const start = performance.now();
-  const apiResult = validateViaAPI(text, apiConfig, logger);
+  const apiResult = validateViaAPI(text, apiConfig, logger, undefined, kind);
 
   if (apiResult && !apiResult.passed && apiResult.entities && apiResult.entities.length > 0) {
     const entities: EntityMatch[] = apiResult.entities.map((e) => ({

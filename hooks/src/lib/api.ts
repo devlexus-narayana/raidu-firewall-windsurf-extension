@@ -75,11 +75,19 @@ export function hasToken(): boolean {
   return getToken() !== null;
 }
 
+/**
+ * What is being scanned. Commands and tool input are code the model wrote, so
+ * Tower judges them on secrets and exact PII only (names and dates misfire on
+ * shell syntax). Sent as `?kind=`: an older Tower ignores it.
+ */
+export type InputKind = 'prompt' | 'command' | 'tool_input';
+
 export function validateViaAPI(
   input: string,
   config?: APIClientConfig,
   logger?: (msg: string) => void,
   fileContent?: string[],
+  kind: InputKind = 'prompt',
 ): APIValidationResult | null {
   const apiBase = resolveApiBase(config);
   const token = getToken(config?.tokenFilePath);
@@ -102,7 +110,7 @@ export function validateViaAPI(
     budget -= part.length + 1;
   }
   const body = JSON.stringify(files.length > 0 ? { input: safeInput, fileContent: files } : { input: safeInput });
-  const url = `${apiBase}/api/guardrails/ide/validate`;
+  const url = `${apiBase}/api/guardrails/ide/validate${kind === 'prompt' ? '' : `?kind=${kind}`}`;
   const startMs = performance.now();
 
   log(`API: POST ${url} (${body.length}B)`);
