@@ -1,5 +1,5 @@
 export { PIIScanner } from './scanner';
-export { DEFAULT_POLICY, loadPolicy, isSensitiveFile, classifySensitiveFile, isKeywordPattern, matchesFilePattern, checkInputForSensitiveFiles, findSensitiveAccess, isExfiltrationCommand, globToRegex, EXFIL_PATTERNS } from './policy';
+export { DEFAULT_POLICY, loadPolicy, isSensitiveFile, classifySensitiveFile, isKeywordPattern, matchesFilePattern, checkInputForSensitiveFiles, commandPathTokens, findSensitiveAccess, isExfiltrationCommand, globToRegex, EXFIL_PATTERNS } from './policy';
 export type { FileToInspect, SensitiveFileMatch } from './policy';
 export { validateViaAPI, getToken } from './api';
 export type { APIClientConfig } from './api';
@@ -7,6 +7,8 @@ export { scanText, scanTextLocal, scanTextWithFiles, scanFileContent, formatEnti
 export type { FileScanResult, ScanFile } from './redaction';
 export { blockedConversation, findBlockedValues, markConversationBlocked, rememberBlockedValues, rememberSecretsIn } from './blocked-values';
 export { inspectFile } from './inspect';
+export { checkFileForSecrets, commandReadsFiles, scanSecrets } from './secret-scan';
+export { findMentionedFiles, isDataFile } from './mentioned-files';
 export { readTextForScan } from './content';
 export { scanResponseInBackground } from './response-scan';
 export { createLogger } from './audit';

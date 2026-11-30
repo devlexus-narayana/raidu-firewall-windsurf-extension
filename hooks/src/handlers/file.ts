@@ -4,11 +4,13 @@
  * Files that are sensitive by nature (.env, keys, certificates, cloud
  * credentials) are blocked by NAME. Files whose name only suggests sensitivity
  * (`secrets*`, `credentials*`) are decided by their CONTENT (RAI-4807 #9).
+ * Every other file is scanned for SECRETS only (RAI-5021): a full PII scan
+ * misfires on source code (RAI-1893), secrets by shape do not.
  * Writes that carry a value the firewall blocked earlier are blocked (#7).
  */
 
 import * as path from 'node:path';
-import { classifySensitiveFile, isSensitiveFile, loadPolicy, createLogger, scanTextLocal, entitySummary, formatEntities, inspectFile, findBlockedValues, reportBlock, reportScanBlockIfUnrecorded, WINDSURF_EVENT } from '../lib';
+import { classifySensitiveFile, isSensitiveFile, loadPolicy, createLogger, scanTextLocal, entitySummary, formatEntities, inspectFile, findBlockedValues, rememberBlockedValues, checkFileForSecrets, reportBlock, reportScanBlockIfUnrecorded, WINDSURF_EVENT } from '../lib';
 import type { WindsurfHookEvent } from '../types';
 
 const logger = createLogger();
@@ -45,7 +47,28 @@ export function handlePreReadCode(event: WindsurfHookEvent): { block: boolean; m
     return { block: true, message: `Raidu Firewall: Blocked reading ${filePath.split('/').pop()} (policy: ${hit}).` };
   }
 
-  logger.audit({ event: 'pre_read_code', action: 'allowed', filePath, trajectoryId: event.trajectory_id });
+  // A name that says nothing can still hold credentials (RAI-5021): look for
+  // secrets only, locally, so source code does not trip the PII scanners.
+  logger.incStat('totalScans');
+  const absPath = path.resolve(event.tool_info?.root_workspace_path || process.env.ROOT_WORKSPACE_PATH || process.cwd(), filePath);
+  const secrets = filePath ? checkFileForSecrets(absPath) : null;
+  if (secrets?.block) {
+    const fileName = path.basename(filePath);
+    const types = [...secrets.entities.map((e) => e.type), ...secrets.reused];
+    const rule = secrets.entities.length > 0 ? 'secrets_in_file' : 'previously_blocked_value';
+    logger.incStat('commandsBlocked');
+    rememberBlockedValues(secrets.entities);
+    logger.audit({ event: 'pre_read_code', action: 'blocked', filePath, reason: rule, entities: secrets.entities.length > 0 ? entitySummary(secrets.entities) : types.map((type) => ({ type, score: 1 })), trajectoryId: event.trajectory_id });
+    reportBlock(event, { event: WINDSURF_EVENT.pre_read_code, kind: 'sensitive_data', detector: 'local', entityTypes: types, rule, fileName });
+    return {
+      block: true,
+      message: secrets.entities.length > 0
+        ? `Raidu Firewall: Blocked reading ${fileName}: it contains ${formatEntities(secrets.entities)}. Keep secrets in .env or a secret manager, not in files the agent reads.`
+        : `Raidu Firewall: Blocked reading ${fileName}: it contains a value Raidu Firewall blocked earlier (${secrets.reused.join(', ')}).`,
+    };
+  }
+
+  logger.audit({ event: 'pre_read_code', action: 'allowed', filePath, inspected: secrets?.outcome, trajectoryId: event.trajectory_id });
   return { block: false };
 }
 

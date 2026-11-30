@@ -3,7 +3,9 @@
  * Scan shell commands, block exfiltration, detect PII in output.
  */
 
-import { scanText, scanTextLocal, formatEntities, entitySummary, isExfiltrationCommand, findSensitiveAccess, loadPolicy, createLogger, reportBlock, reportScanBlockIfUnrecorded, findBlockedValues, rememberBlockedValues, inspectFile, WINDSURF_EVENT } from '../lib';
+import { scanText, scanTextLocal, formatEntities, entitySummary, isExfiltrationCommand, findSensitiveAccess, loadPolicy, createLogger, reportBlock, reportScanBlockIfUnrecorded, findBlockedValues, rememberBlockedValues, inspectFile, checkFileForSecrets, commandReadsFiles, commandPathTokens, classifySensitiveFile, WINDSURF_EVENT } from '../lib';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import type { FileToInspect } from '../lib';
 import type { WindsurfHookEvent } from '../types';
 
@@ -53,6 +55,34 @@ export function handlePreRunCommand(event: WindsurfHookEvent): { block: boolean;
     }
   }
 
+  // A command that prints a file reads it as surely as pre_read_code (RAI-5021):
+  // files with ordinary names get the secrets-only scan. `git add` or `rm` of
+  // the file prints nothing of it, so only reading commands count.
+  if (commandReadsFiles(command)) {
+    let checked = 0;
+    for (const token of commandPathTokens(command)) {
+      if (checked >= 5) break;
+      const filePath = path.resolve(event.tool_info?.cwd || process.env.ROOT_WORKSPACE_PATH || process.cwd(), token);
+      if (!isRegularFile(filePath) || classifySensitiveFile(filePath, policy)) continue;
+      checked++;
+      const r = checkFileForSecrets(filePath);
+      if (!r.block) continue;
+      const fileName = path.basename(filePath);
+      const types = [...r.entities.map((e) => e.type), ...r.reused];
+      const rule = r.entities.length > 0 ? 'secrets_in_file' : 'previously_blocked_value';
+      logger.incStat('commandsBlocked');
+      rememberBlockedValues(r.entities);
+      logger.audit({ event: 'pre_run_command', action: 'blocked', command: command.slice(0, 500), filePath, reason: rule, entities: r.entities.length > 0 ? entitySummary(r.entities) : types.map((type) => ({ type, score: 1 })), trajectoryId: event.trajectory_id });
+      reportBlock(event, { event: WINDSURF_EVENT.pre_run_command, kind: 'sensitive_data', detector: 'local', tool: 'Shell', entityTypes: types, rule, fileName });
+      return {
+        block: true,
+        message: r.entities.length > 0
+          ? `Raidu Firewall: Blocked command: ${fileName} contains ${formatEntities(r.entities)}.`
+          : `Raidu Firewall: Blocked command: ${fileName} contains a value Raidu Firewall blocked earlier (${r.reused.join(', ')}).`,
+      };
+    }
+  }
+
   // Scan for secrets in command
   const scan = scanText(command, undefined, logger.debug);
   const { entities } = scan;
@@ -88,4 +118,12 @@ export function handlePostRunCommand(event: WindsurfHookEvent): { block: false }
     }
   }
   return { block: false };
+}
+
+function isRegularFile(p: string): boolean {
+  try {
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
 }
