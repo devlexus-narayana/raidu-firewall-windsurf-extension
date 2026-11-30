@@ -5,17 +5,18 @@
   export let entry: AuditEntry;
   export let index: number;
 
+  // Windsurf hook names (agent_action_name), as the hooks write them to the audit log.
   const ICON_MAP: Record<string, string> = {
-    beforeSubmitPrompt: '💬',
-    preToolUse: '⚙',
-    afterShellExecution: '💻',
-    afterFileEdit: '✏',
-    beforeReadFile: '📄',
-    afterAgentResponse: '🤖',
-    beforeMCPExecution: '🔌',
-    beforeTabFileRead: '↹',
-    subagentStart: '🔀',
-    beforeShellExecution: '💻',
+    pre_user_prompt: '💬',
+    pre_read_code: '📄',
+    post_read_code: '📄',
+    pre_write_code: '✏',
+    post_write_code: '✏',
+    pre_run_command: '💻',
+    post_run_command: '💻',
+    pre_mcp_tool_use: '🔌',
+    post_mcp_tool_use: '🔌',
+    post_cascade_response: '🤖',
   };
 
   const BADGE_CLASS: Record<string, string> = {
@@ -73,16 +74,16 @@
 
   function eventTitle(e: AuditEntry): string {
     const names: Record<string, string> = {
-      beforeSubmitPrompt: 'Prompt Scan',
-      preToolUse: 'Tool Use',
-      afterShellExecution: 'Shell Output',
-      afterFileEdit: 'File Edit',
-      beforeReadFile: 'File Read',
-      afterAgentResponse: 'Agent Response',
-      beforeMCPExecution: 'MCP Execution',
-      beforeTabFileRead: 'Tab File Read',
-      subagentStart: 'Subagent Start',
-      beforeShellExecution: 'Shell Execution',
+      pre_user_prompt: 'Prompt Scan',
+      pre_read_code: 'File Read',
+      post_read_code: 'File Read',
+      pre_write_code: 'File Write',
+      post_write_code: 'File Edit',
+      pre_run_command: 'Command',
+      post_run_command: 'Command Output',
+      pre_mcp_tool_use: 'MCP Tool',
+      post_mcp_tool_use: 'MCP Tool Output',
+      post_cascade_response: 'Agent Response',
     };
     return names[e.event] || e.event;
   }
