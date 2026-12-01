@@ -32,9 +32,7 @@ function setPendingState(state: string): void {
 }
 
 function getPendingStates(): string[] {
-  return [_context?.globalState.get<string>(STATE_KEY), settings.readPendingState()].filter(
-    (s): s is string => !!s,
-  );
+  return [_context?.globalState.get<string>(STATE_KEY), settings.readPendingState()].filter((s): s is string => !!s);
 }
 
 function clearPendingState(): void {
@@ -53,6 +51,13 @@ export interface UserProfile {
 
 let _profile: UserProfile | undefined;
 
+/**
+ * This extension's id, publisher.name. Tower addresses the login callback to
+ * it: the editor delivers a deep link only to the extension its authority
+ * names, and a build published under another publisher has another id.
+ */
+let _extensionId = 'raidu.raidu-firewall';
+
 export function getProfile(): UserProfile | undefined {
   return _profile;
 }
@@ -67,7 +72,7 @@ export async function login(): Promise<void> {
   const apiBase = settings.getApiBase();
   // tool=windsurf records the pairing against the Windsurf entry in Tower's tool
   // registry, which is what Connect your tools reads to show it as connected.
-  const loginUrl = `${apiBase}/login?ide_callback=windsurf&tool=windsurf&state=${state}`;
+  const loginUrl = `${apiBase}/login?ide_callback=windsurf&tool=windsurf&state=${state}&ide_extension=${encodeURIComponent(_extensionId)}`;
 
   console.log('[Raidu] Login: opening', `${apiBase}/login?ide_callback=windsurf&tool=windsurf`);
   await vscode.env.openExternal(vscode.Uri.parse(loginUrl));
@@ -320,6 +325,7 @@ export function watchTokenFile(context: vscode.ExtensionContext): void {
 // ---------------------------------------------------------------------------
 
 export function registerUriHandler(context: vscode.ExtensionContext): void {
+  _extensionId = context.extension.id;
   _context = context;
   context.subscriptions.push(
     vscode.window.registerUriHandler({
